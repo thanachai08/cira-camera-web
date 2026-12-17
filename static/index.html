@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CIRA CORE Camera Detector</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      gap: 12px;
+    }
+    .container {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #334155;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    label {
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+    select, button {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      font-weight: 600;
+      outline: none;
+    }
+    select {
+      background: #0f172a;
+      color: var(--text);
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+    .row > * { flex: 1; }
+    button {
+      cursor: pointer;
+      border: none;
+      background: var(--primary);
+      color: white;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    button.secondary:hover { background: #475569; }
+    button.danger {
+      background: var(--danger);
+    }
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .placeholder {
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 20px;
+      z-index: 1;
+    }
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+    .counts {
+      display: flex;
+      gap: 10px;
+      font-weight: 700;
+    }
+    .count-g { color: var(--success); }
+    .count-ng { color: var(--danger); }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--primary);
+    }
+    .alert {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      display: none;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>
+        <span>CIRA CORE Detector</span>
+        <span id="statusBadge" class="badge">พร้อมใช้งาน</span>
+      </h1>
+
+      <div>
+        <label for="modelSelect">เลือกโมเดล (เปลี่ยนได้ทันที)</label>
+        <select id="modelSelect"></select>
+      </div>
+
+      <div class="slider-row">
+        <label for="confSlider" style="margin:0; min-width: 95px;">ความมั่นใจ: <span id="confVal">0.40</span></label>
+        <input id="confSlider" type="range" min="0.1" max="0.95" step="0.05" value="0.40" />
+      </div>
+
+      <div class="row">
+        <button id="toggleCamBtn">เปิดกล้อง</button>
+        <button id="switchCamBtn" class="secondary">สลับกล้อง</button>
+      </div>
+
+      <div id="httpsAlert" class="alert"></div>
+    </div>
+
+    <div class="card" style="padding: 10px;">
+      <div class="video-wrap">
+        <div id="placeholder" class="placeholder">กด "เปิดกล้อง" เพื่อเริ่มตรวจจับ</div>
+        <video id="video" playsinline autoplay muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+
+      <div class="stats">
+        <div class="counts" id="countsBox">
+          <span>รอตรวจจับ...</span>
+        </div>
+        <div style="color: var(--muted); font-size: 0.8rem;" id="speedBox">- ms</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const modelSelect = document.getElementById("modelSelect");
+    const statusBadge = document.getElementById("statusBadge");
+    const confSlider = document.getElementById("confSlider");
+    const confVal = document.getElementById("confVal");
+    const toggleCamBtn = document.getElementById("toggleCamBtn");
+    const switchCamBtn = document.getElementById("switchCamBtn");
+    const httpsAlert = document.getElementById("httpsAlert");
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const ctx = overlay.getContext("2d");
+    const placeholder = document.getElementById("placeholder");
+    const countsBox = document.getElementById("countsBox");
+    const speedBox = document.getElementById("speedBox");
+
+    let stream = null;
+    let running = false;
+    let facingMode = "environment"; // กล้องหลังเป็นค่าเริ่มต้น
+    let inFlight = false;
+    const captureCanvas = document.createElement("canvas");
+    const captureCtx = captureCanvas.getContext("2d");
+
+    confSlider.addEventListener("input", () => {
+      confVal.textContent = parseFloat(confSlider.value).toFixed(2);
+    });
+
+    async function loadModels() {
+      try {
+        const res = await fetch("/api/models");
+        const data = await res.json();
+        modelSelect.innerHTML = "";
+        data.models.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          if (m === data.current) opt.selected = true;
+          modelSelect.appendChild(opt);
+        });
+      } catch (err) {
+        statusBadge.textContent = "โหลดโมเดลไม่สำเร็จ";
+      }
+    }
+
+    modelSelect.addEventListener("change", async () => {
+      const selected = modelSelect.value;
+      statusBadge.textContent = "กำลังเปลี่ยนโมเดล...";
+      try {
+        const res = await fetch("/api/models/select", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: selected }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        statusBadge.textContent = "ใช้: " + selected;
+      } catch (err) {
+        statusBadge.textContent = "เปลี่ยนโมเดลล้มเหลว";
+      }
+    });
+
+    function showAlert(msg) {
+      httpsAlert.style.display = "block";
+      httpsAlert.textContent = msg;
+    }
+
+    function hideAlert() {
+      httpsAlert.style.display = "none";
+    }
+
+    async function startCamera() {
+      hideAlert();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showAlert("เบราว์เซอร์บล็อกการเปิดกล้อง: กรุณาเปิดเว็บผ่าน HTTPS (เช่น ngrok หรือ Cloudflare Tunnel)");
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        placeholder.style.display = "none";
+        running = true;
+        toggleCamBtn.textContent = "ปิดกล้อง";
+        toggleCamBtn.classList.add("danger");
+        loopDetect();
+      } catch (err) {
+        showAlert("ไม่สามารถเปิดกล้องได้: " + err.message + " (บนมือถือต้องเปิดผ่าน HTTPS)");
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      placeholder.style.display = "block";
+      toggleCamBtn.textContent = "เปิดกล้อง";
+      toggleCamBtn.classList.remove("danger");
+    }
+
+    toggleCamBtn.addEventListener("click", () => {
+      if (running) stopCamera();
+      else startCamera();
+    });
+
+    switchCamBtn.addEventListener("click", async () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      if (running) {
+        stopCamera();
+        await startCamera();
+      }
+    });
+
+    function drawBoxes(boxes) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+      if (overlay.width !== vw || overlay.height !== vh) {
+        overlay.width = vw;
+        overlay.height = vh;
+      }
+      ctx.clearRect(0, 0, vw, vh);
+
+      boxes.forEach((b) => {
+        const x = b.x * vw;
+        const y = b.y * vh;
+        const w = b.w * vw;
+        const h = b.h * vh;
+
+        let color = "#38bdf8";
+        if (b.label.toUpperCase() === "G") color = "#22c55e";
+        else if (b.label.toUpperCase() === "NG") color = "#ef4444";
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(2, vw * 0.005);
+        ctx.strokeRect(x, y, w, h);
+
+        const text = `${b.label} ${(b.confidence * 100).toFixed(0)}%`;
+        ctx.font = `bold ${Math.max(14, Math.round(vw * 0.03))}px sans-serif`;
+        const tw = ctx.measureText(text).width;
+        const th = Math.max(20, Math.round(vw * 0.04));
+
+        ctx.fillStyle = color;
+        ctx.fillRect(x, Math.max(0, y - th), tw + 10, th);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(text, x + 5, Math.max(th - 5, y - 5));
+      });
+    }
+
+    function updateCounts(counts, ms) {
+      const parts = Object.entries(counts).map(([k, v]) => {
+        const cls = k.toUpperCase() === "G" ? "count-g" : k.toUpperCase() === "NG" ? "count-ng" : "";
+        return `<span class="${cls}">${k}: ${v}</span>`;
+      });
+      countsBox.innerHTML = parts.length ? parts.join(" | ") : "<span>ไม่พบวัตถุ</span>";
+      speedBox.textContent = `${ms} ms`;
+    }
+
+    async function loopDetect() {
+      if (!running) return;
+      if (!inFlight && video.readyState >= 2 && video.videoWidth > 0) {
+        inFlight = true;
+        try {
+          captureCanvas.width = video.videoWidth;
+          captureCanvas.height = video.videoHeight;
+          captureCtx.drawImage(video, 0, 0);
+
+          const blob = await new Promise((resolve) =>
+            captureCanvas.toBlob(resolve, "image/jpeg", 0.75)
+          );
+          if (blob) {
+            const form = new FormData();
+            form.append("file", blob, "frame.jpg");
+            const conf = confSlider.value;
+            const res = await fetch(`/api/detect?conf=${conf}`, {
+              method: "POST",
+              body: form,
+            });
+            if (res.ok) {
+              const data = await res.json();
+              drawBoxes(data.boxes);
+              updateCounts(data.counts, data.inference_ms);
+            }
+          }
+        } catch (e) {
+          // ignore transient network errors
+        } finally {
+          inFlight = false;
+        }
+      }
+      requestAnimationFrame(loopDetect);
+    }
+
+    loadModels();
+  </script>
+</body>
+</html>
